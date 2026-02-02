@@ -1,0 +1,177 @@
+import json
+import random
+import datetime
+import os
+
+# ===================== STOCK =====================
+class Stock:
+    def __init__(self, symbol, price):
+        self.symbol = symbol
+        self.price = price
+
+    def update_price(self):
+        change = random.uniform(-3, 3)
+        self.price = round(self.price * (1 + change / 100), 2)
+
+
+# ===================== MARKET =====================
+class Market:
+    def __init__(self):
+        self.stocks = {
+            "AAPL": Stock("AAPL", 180.0),
+            "GOOG": Stock("GOOG", 140.0),
+            "MSFT": Stock("MSFT", 320.0),
+            "TSLA": Stock("TSLA", 250.0)
+        }
+
+    def update(self):
+        for stock in self.stocks.values():
+            stock.update_price()
+
+    def display(self):
+        print("\n--- Market Data ---")
+        for stock in self.stocks.values():
+            print(f"{stock.symbol}: ${stock.price}")
+
+
+
+# ===================== TRANSACTION =====================
+class Transaction:
+    def __init__(self, symbol, quantity, price, tx_type):
+        self.symbol = symbol
+        self.quantity = quantity
+        self.price = price
+        self.tx_type = tx_type
+        self.time = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    def to_dict(self):
+        return self.__dict__
+
+
+# ===================== USER =====================
+class User:
+    def __init__(self, name, cash=10000):
+        self.name = name
+        self.cash = cash
+        self.portfolio = {}
+        self.transactions = []
+        self.performance = []
+
+    def buy(self, stock, quantity):
+        cost = stock.price * quantity
+        if cost > self.cash:
+            print("? Insufficient balance")
+            return
+
+        self.cash -= cost
+        self.portfolio[stock.symbol] = self.portfolio.get(stock.symbol, 0) + quantity
+        self.transactions.append(Transaction(stock.symbol, quantity, stock.price, "BUY"))
+        print(f"? Bought {quantity} shares of {stock.symbol}")
+
+    def sell(self, stock, quantity):
+        if self.portfolio.get(stock.symbol, 0) < quantity:
+            print("? Not enough shares")
+            return
+
+        self.cash += stock.price * quantity
+        self.portfolio[stock.symbol] -= quantity
+
+        if self.portfolio[stock.symbol] == 0:
+            del self.portfolio[stock.symbol]
+
+        self.transactions.append(Transaction(stock.symbol, quantity, stock.price, "SELL"))
+        print(f"? Sold {quantity} shares of {stock.symbol}")
+
+    def total_value(self, market):
+        value = self.cash
+        for symbol, qty in self.portfolio.items():
+            value += market.stocks[symbol].price * qty
+        return round(value, 2)
+
+    def track_performance(self, market):
+        self.performance.append({
+            "time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "value": self.total_value(market)
+        })
+
+    def show_portfolio(self, market):
+        print("\n--- Portfolio ---")
+        print(f"Cash Balance: ${round(self.cash, 2)}")
+        for symbol, qty in self.portfolio.items():
+            price = market.stocks[symbol].price
+            print(f"{symbol}: {qty} shares @ ${price}")
+        print(f"Total Value: ${self.total_value(market)}")
+
+    def save(self, filename="portfolio.json"):
+        data = {
+            "name": self.name,
+            "cash": self.cash,
+            "portfolio": self.portfolio,
+            "transactions": [t.to_dict() for t in self.transactions],
+            "performance": self.performance
+        }
+        with open(filename, "w") as f:
+            json.dump(data, f, indent=4)
+
+    def load(self, filename="portfolio.json"):
+        if not os.path.exists(filename):
+            return
+        with open(filename, "r") as f:
+            data = json.load(f)
+            self.cash = data["cash"]
+            self.portfolio = data["portfolio"]
+            self.performance = data["performance"]
+# ===================== MAIN PROGRAM =====================
+def main():
+    market = Market()
+    user = User("Trader")
+    user.load()
+
+    while True:
+        market.update()
+        user.track_performance(market)
+
+        print("\n====== STOCK TRADING PLATFORM ======")
+        print("1. View Market")
+        print("2. Buy Stock")
+        print("3. Sell Stock")
+        print("4. View Portfolio")
+        print("5. Save & Exit")
+
+        choice = input("Enter choice: ")
+
+        if choice == "1":
+            market.display()
+
+        elif choice == "2":
+            market.display()
+            symbol = input("Stock Symbol: ").upper()
+            quantity = int(input("Quantity: "))
+            if symbol in market.stocks:
+                user.buy(market.stocks[symbol], quantity)
+            else:
+                print("? Invalid stock")
+
+        elif choice == "3":
+            user.show_portfolio(market)
+            symbol = input("Stock Symbol: ").upper()
+            quantity = int(input("Quantity: "))
+            if symbol in market.stocks:
+                user.sell(market.stocks[symbol], quantity)
+            else:
+                print("? Invalid stock")
+
+        elif choice == "4":
+            user.show_portfolio(market)
+
+        elif choice == "5":
+            user.save()
+            print("?? Data saved. Exiting...")
+            break
+
+        else:
+            print("? Invalid choice")
+
+
+if __name__ == "__main__":
+    main()
